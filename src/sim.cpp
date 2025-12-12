@@ -1,82 +1,129 @@
-#include <memory>
 #include <iostream>
-
-#include "RigidBody.hpp"
 #include "RobotArm.hpp"
-
 #include "mujoco/mujoco.h"
 #include "GLFW/glfw3.h"
 
 /*************************************************************************
 *
-*                           Global Variables
+*                           Global State
 *
 *************************************************************************/
-mjModel* model = NULL;
-mjData* data = NULL;
+// MuJoCo model and data
+mjModel* model = nullptr;
+mjData* data = nullptr;
 
-mjvCamera camera;   // abstract camera
-mjvOption option;   // visualization options
-mjvScene scene;     // abstract scene
-mjrContext context; // custom GPU context
+// Visualization
+mjvCamera camera;
+mjvOption option;
+mjvScene scene;
+mjrContext context;
 
-// mouse interaction
+// Mouse interaction state
 bool button_left = false;
 bool button_middle = false;
-bool button_right =  false;
+bool button_right = false;
 double lastx = 0;
 double lasty = 0;
+
+// Robot control
+RobotArm<6>* robot = nullptr;
+Eigen::Vector<double, 6> joint_angles;
+constexpr double JOINT_STEP = 0.05; // radians per key press
 
 
 /*************************************************************************
 *
-*                             Callbacks
+*                      Robot Control Functions
 *
 *************************************************************************/
-// keyboard callback
-void keyboard(GLFWwindow* window, int key, int scancode, int act, int mods) {
-  // backspace: reset simulation
-  if (act==GLFW_PRESS && key==GLFW_KEY_BACKSPACE) {
-    mj_resetData(model, data);
-    mj_forward(model, data);
+void init_robot() {
+  // ViperX-300 robot parameters
+  Eigen::Matrix4d M {
+    {1.0, 0.0, 0.0, 0.536494},
+    {0.0, 1.0, 0.0, 0.0     },
+    {0.0, 0.0, 1.0, 0.42705 },
+    {0.0, 0.0, 0.0, 1.0 }
+  };
+
+  Eigen::Matrix<double, 6, 6> Slist {
+    {0.0,   0.0,   1.0,      0.0,     0.0,     0.0     },
+    {0.0,   1.0,   0.0,   -0.12705,   0.0,     0.0     },
+    {0.0,   1.0,   0.0,   -0.42705,   0.0,     0.05955 },
+    {1.0,   0.0,   0.0,      0.0,   0.42705,   0.0     },
+    {0.0,   1.0,   0.0,   -0.42705,   0.0,     0.35955 },
+    {1.0,   0.0,   0.0,      0.0,   0.42705,   0.0     },
+  };
+
+  robot = new RobotArm<6>(M, Slist);
+  joint_angles.setZero();
+}
+
+void update_robot_control() {
+  // Update MuJoCo controls from joint angles
+  for (int i = 0; i < 6; i++) {
+    data->ctrl[i] = joint_angles(i);
   }
 }
 
-
-// mouse button callback
-void mouse_button(GLFWwindow* window, int button, int act, int mods) {
-  // update button state
-  button_left = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT)==GLFW_PRESS);
-  button_middle = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_MIDDLE)==GLFW_PRESS);
-  button_right = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT)==GLFW_PRESS);
-
-  // update mouse position
-  glfwGetCursorPos(window, &lastx, &lasty);
+void reset_robot() {
+  joint_angles.setZero();
+  mj_resetData(model, data);
+  mj_forward(model, data);
 }
 
 
-// mouse move callback
-void mouse_move(GLFWwindow* window, double xpos, double ypos) {
-  // no buttons down: nothing to do
-  if (!button_left && !button_middle && !button_right) {
+/*************************************************************************
+*
+*                          GLFW Callbacks
+*
+*************************************************************************/
+void keyboard(GLFWwindow* window, int key, int scancode, int act, int mods) {
+  if (act != GLFW_PRESS && act != GLFW_REPEAT) return;
+
+  // Reset
+  if (key == GLFW_KEY_BACKSPACE) {
+    reset_robot();
     return;
   }
 
-  // compute mouse displacement, save
+  // Joint control: 1/2, 3/4, 5/6, 7/8, 9/0, -/=
+  switch (key) {
+    case GLFW_KEY_1: joint_angles(0) -= JOINT_STEP; break;
+    case GLFW_KEY_2: joint_angles(0) += JOINT_STEP; break;
+    case GLFW_KEY_3: joint_angles(1) -= JOINT_STEP; break;
+    case GLFW_KEY_4: joint_angles(1) += JOINT_STEP; break;
+    case GLFW_KEY_5: joint_angles(2) -= JOINT_STEP; break;
+    case GLFW_KEY_6: joint_angles(2) += JOINT_STEP; break;
+    case GLFW_KEY_7: joint_angles(3) -= JOINT_STEP; break;
+    case GLFW_KEY_8: joint_angles(3) += JOINT_STEP; break;
+    case GLFW_KEY_9: joint_angles(4) -= JOINT_STEP; break;
+    case GLFW_KEY_0: joint_angles(4) += JOINT_STEP; break;
+    case GLFW_KEY_MINUS: joint_angles(5) -= JOINT_STEP; break;
+    case GLFW_KEY_EQUAL: joint_angles(5) += JOINT_STEP; break;
+  }
+}
+
+void mouse_button(GLFWwindow* window, int button, int act, int mods) {
+  button_left = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS);
+  button_middle = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_MIDDLE) == GLFW_PRESS);
+  button_right = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS);
+  glfwGetCursorPos(window, &lastx, &lasty);
+}
+
+void mouse_move(GLFWwindow* window, double xpos, double ypos) {
+  if (!button_left && !button_middle && !button_right) return;
+
   double dx = xpos - lastx;
   double dy = ypos - lasty;
   lastx = xpos;
   lasty = ypos;
 
-  // get current window size
   int width, height;
   glfwGetWindowSize(window, &width, &height);
 
-  // get shift key state
-  bool mod_shift = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT)==GLFW_PRESS ||
-                    glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT)==GLFW_PRESS);
+  bool mod_shift = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                    glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS);
 
-  // determine action based on mouse button
   mjtMouse action;
   if (button_right) {
     action = mod_shift ? mjMOUSE_MOVE_H : mjMOUSE_MOVE_V;
@@ -86,34 +133,49 @@ void mouse_move(GLFWwindow* window, double xpos, double ypos) {
     action = mjMOUSE_ZOOM;
   }
 
-  // move camera
   mjv_moveCamera(model, action, dx/height, dy/height, &scene, &camera);
 }
 
-
-// scroll callback
 void scroll(GLFWwindow* window, double xoffset, double yoffset) {
-  // emulate vertical mouse motion = 5% of window height
   mjv_moveCamera(model, mjMOUSE_ZOOM, 0, -0.05*yoffset, &scene, &camera);
 }
 
-GLFWwindow* initializeGLFW() {
-  // create window, make OpenGL context current, request v-sync
-  GLFWwindow* window = glfwCreateWindow(1200, 900, "Robot Arm Demo", NULL, NULL);
+
+/*************************************************************************
+*
+*                      Initialization Functions
+*
+*************************************************************************/
+void init_simulation(const char* model_path) {
+  char error[1000];
+  model = mj_loadXML(model_path, nullptr, error, 1000);
+  
+  if (!model) {
+    mju_error("Load model error: %s", error);
+  }
+  
+  data = mj_makeData(model);
+}
+
+GLFWwindow* init_visualization() {
+  if (!glfwInit()) {
+    mju_error("Could not initialize GLFW");
+  }
+
+  GLFWwindow* window = glfwCreateWindow(1200, 900, "Robot Arm Demo", nullptr, nullptr);
   glfwMakeContextCurrent(window);
   glfwSwapInterval(1);
 
-  // initialize visualization data structures
+  // Initialize visualization structures
   mjv_defaultCamera(&camera);
   mjv_defaultOption(&option);
   mjv_defaultScene(&scene);
   mjr_defaultContext(&context);
 
-  // create scene and context
   mjv_makeScene(model, &scene, 2000);
   mjr_makeContext(model, &context, mjFONTSCALE_150);
 
-  // install GLFW mouse and keyboard callbacks
+  // Set up callbacks
   glfwSetKeyCallback(window, keyboard);
   glfwSetCursorPosCallback(window, mouse_move);
   glfwSetMouseButtonCallback(window, mouse_button);
@@ -123,95 +185,64 @@ GLFWwindow* initializeGLFW() {
 }
 
 
-void start_sim() {
-  char error[1000] = "Could not load scene.xml";
-  model = mj_loadXML("models/scene.xml", NULL, error, 1000);
-  
-  if (!model) {
-    mju_error("Load model error: %s", error);
-  }
-  
-  data = mj_makeData(model);
+/*************************************************************************
+*
+*                          Main Loop
+*
+*************************************************************************/
+void run_simulation(GLFWwindow* window) {
+  std::cout << "Controls:\n";
+  std::cout << "  1/2 - Joint 1 (decrease/increase)\n";
+  std::cout << "  3/4 - Joint 2\n";
+  std::cout << "  5/6 - Joint 3\n";
+  std::cout << "  7/8 - Joint 4\n";
+  std::cout << "  9/0 - Joint 5\n";
+  std::cout << "  -/= - Joint 6\n";
+  std::cout << "  Backspace - Reset\n\n";
 
-  // init GLFW
-  if (!glfwInit()) {
-    mju_error("Could not initialize GLFW");
-  }
-  
-  GLFWwindow* window = initializeGLFW();
-
-  Eigen::Matrix4d M {
-    {1.0, 0.0, 0.0, 0.536494},
-    {0.0, 1.0, 0.0, 0.0     },
-    {0.0, 0.0, 1.0, 0.42705 },
-    {0.0, 0.0, 0.0, 1.0 }
-  };
-
-  Eigen::Matrix<double, 6, 6> Slist {
-    {0.0,   0.0,   1.0,      0.0,     0.0,     0.0  },
-    {0.0,   1.0,   0.0,   -0.12705,   0.0,     0.0  },
-    {0.0,   1.0,   0.0,   -0.42705,   0.0,     0.05955 },
-    {1.0,   0.0,   0.0,      0.0,   0.42705,   0.0 },
-    {0.0,   1.0,   0.0,   -0.42705,   0.0,     0.35955  },
-    {1.0,   0.0,   0.0,      0.0,   0.42705,   0.0  },
-  };
-
-  RobotArm<6> robotArm(M, Slist);
-
-  Eigen::Matrix4d T_desired {
-    {0.0, -1.0, 0.0, 0.0},
-    {1.0,  0.0, 0.0, 0.4},
-    {0.0,  0.0, 1.0, 0.4},
-    {0.0,  0.0, 0.0, 1.0}
-  };
-
-  Eigen::Vector<double, 6> angles {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-
-  robotArm.inverseKinSpace(
-    T_desired, angles
-  );
-
-  // run main loop, target real-time simulation and 60 fps rendering
   while (!glfwWindowShouldClose(window)) {
-    for (int i = 0; i < 6; i++) {
-      data->ctrl[i] = angles(i);
-    }
-    // advance interactive simulation for 1/60 sec
-    //  Assuming MuJoCo can simulate faster than real-time, which it usually can,
-    //  this loop will finish on time for the next frame to be rendered at 60 fps.
-    //  Otherwise add a cpu timer and exit this loop when it is time to render.
+    // Update robot control
+    update_robot_control();
+
+    // Step simulation at 60 fps
     mjtNum simstart = data->time;
     while (data->time - simstart < 1.0 / 60.0) {
       mj_step(model, data);
     }
 
-    // get framebuffer viewport
+    // Render
     mjrRect viewport = {0, 0, 0, 0};
     glfwGetFramebufferSize(window, &viewport.width, &viewport.height);
-
-    // update scene and render
-    mjv_updateScene(model, data, &option, NULL, &camera, mjCAT_ALL, &scene);
+    mjv_updateScene(model, data, &option, nullptr, &camera, mjCAT_ALL, &scene);
     mjr_render(viewport, &scene, &context);
 
-    // swap OpenGL buffers (blocking call due to v-sync)
     glfwSwapBuffers(window);
-
-    // process pending GUI events, call GLFW callbacks
     glfwPollEvents();
   }
-
-  //free visualization storage
-  mjv_freeScene(&scene);
-  mjr_freeContext(&context);
-
-  // deallocate existing mjModel
-  mj_deleteModel(model);
-
-  // deallocate existing mjData
-  mj_deleteData(data);
 }
 
+void cleanup() {
+  mjv_freeScene(&scene);
+  mjr_freeContext(&context);
+  mj_deleteData(data);
+  mj_deleteModel(model);
+  delete robot;
+  glfwTerminate();
+}
+
+
+/*************************************************************************
+*
+*                            Entry Point
+*
+*************************************************************************/
 int main(int argc, char* argv[]) {
-  start_sim();
+  init_simulation("models/scene.xml");
+  init_robot();
+  GLFWwindow* window = init_visualization();
+  
+  run_simulation(window);
+  
+  cleanup();
   return 0;
 }
