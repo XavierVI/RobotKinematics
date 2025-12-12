@@ -237,7 +237,7 @@ void cleanup() {
 *
 *************************************************************************/
 int main(int argc, char* argv[]) {
-  init_simulation("models/scene.xml");
+  init_simulation("models/mujoco_menagerie/trossen_vx300s/scene.xml");
   init_robot();
   GLFWwindow* window = init_visualization();
   

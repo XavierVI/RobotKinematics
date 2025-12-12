@@ -1,5 +1,5 @@
 <mujoco model="vx300s scene">
-  <include file="vx300s.xml"/>
+  <include file="mujoco_menagerie/trossen_vx300s/vx300s.xml"/>
 
   <statistic center="0 0 0.1" extent="0.6"/>
 
