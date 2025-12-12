@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_PREFIX_PATH "/usr/local/include/" ${CMAKE_PREFIX_PATH})
 
-set(MUJOCO_PATH "${PROJECT_SOURCE_DIR}/../mujoco-3.3.3")
+set(MUJOCO_PATH "${PROJECT_SOURCE_DIR}/../mujoco/install")
 set(MUJOCO_INCLUDE_DIR "${MUJOCO_PATH}/include")
 set(MUJOCO_LIB_DIR "${MUJOCO_PATH}/lib")
 
@@ -18,16 +18,28 @@ find_library(MUJOCO_LIB mujoco HINTS ${MUJOCO_PATH}/lib)
 
 find_package(OpenGL REQUIRED)
 find_package(PkgConfig REQUIRED)
+find_package(Eigen3 REQUIRED)
 pkg_search_module(GLFW REQUIRED glfw3)
 
 add_executable(main src/main.cpp)
+target_include_directories(main
+  PRIVATE
+  ${PROJECT_SOURCE_DIR}/include
+  ${EIGEN3_INCLUDE_DIR}
+)
 
 add_executable(sim src/sim.cpp)
-target_include_directories(sim PRIVATE ${MUJOCO_INCLUDE_DIR} ${GLFW_INCLUDE_DIRS})
+target_include_directories(sim
+  PRIVATE
+  ${MUJOCO_INCLUDE_DIR}
+  ${GLFW_INCLUDE_DIRS}
+  ${PROJECT_SOURCE_DIR}/include
+  ${EIGEN3_INCLUDE_DIR}
+)
 target_link_directories(sim PRIVATE ${MUJOCO_LIB_DIR})
 target_link_libraries(sim
   mujoco
-  ${GLFW_LIBRARIES}  
+  ${GLFW_LIBRARIES}
 )
 
 set_target_properties(sim PROPERTIES
