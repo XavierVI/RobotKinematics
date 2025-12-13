@@ -6,7 +6,7 @@ The code is tested using the [ViperX-300](https://docs.trossenrobotics.com/inter
 
 
 # Building Source Code
-This project requires the dependencies listed below.
+This project requires the dependencies listed below. The CMake file assumes MuJoCo was built and installed at `../mujoco/`.
 
 ## Dependencies
 1. [MuJoCo](https://mujoco.readthedocs.io/en/latest/programming/#building-from-source)
