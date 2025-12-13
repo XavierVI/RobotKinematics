@@ -21,30 +21,30 @@ find_package(PkgConfig REQUIRED)
 find_package(Eigen3 REQUIRED)
 pkg_search_module(GLFW REQUIRED glfw3)
 
-add_executable(main src/main.cpp)
-target_include_directories(main
+add_executable(test src/test.cpp)
+target_include_directories(test
   PRIVATE
   ${PROJECT_SOURCE_DIR}/include
   ${EIGEN3_INCLUDE_DIR}
 )
 
-add_executable(sim src/sim.cpp)
-target_include_directories(sim
+add_executable(main src/main.cpp)
+target_include_directories(main
   PRIVATE
   ${MUJOCO_INCLUDE_DIR}
   ${GLFW_INCLUDE_DIRS}
   ${PROJECT_SOURCE_DIR}/include
   ${EIGEN3_INCLUDE_DIR}
 )
-target_link_directories(sim PRIVATE ${MUJOCO_LIB_DIR})
-target_link_libraries(sim
+target_link_directories(main PRIVATE ${MUJOCO_LIB_DIR})
+target_link_libraries(main
   mujoco
   ${GLFW_LIBRARIES}
 )
 
-set_target_properties(sim PROPERTIES
+set_target_properties(main PROPERTIES
     INSTALL_RPATH "${MUJOCO_LIB_DIR}"
 )
 
-install(TARGETS main sim DESTINATION ${PROJECT_SOURCE_DIR}/bin)
+install(TARGETS test main DESTINATION ${PROJECT_SOURCE_DIR}/bin)
 
